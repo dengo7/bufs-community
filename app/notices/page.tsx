@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ExternalLink, Languages } from 'lucide-react';
 import BottomTabBar from '../components/BottomTabBar';
 import { useLang } from '../lib/lang';
@@ -12,12 +12,33 @@ import {
   noticeChipClass, noticeCategoryLabel, noticeTitle,
   type NoticeRow, type NoticeSource,
 } from '../lib/notices';
+import { VISIBLE_NOTICE_FILTER } from '../lib/noticeFilters';
 
 const PAGE_SIZE = 20;
 
 type Filter = 'all' | NoticeSource;
 
+/** ?source=academic|global|all 로 처음 선택할 칩을 정한다(푸시 알림 링크). 없거나 모르는 값이면 국제교류처. */
+function parseFilter(value: string | null): Filter {
+  return value === 'academic' || value === 'all' ? value : 'global';
+}
+
 export default function NoticesPage() {
+  // useSearchParams 는 Suspense 안에서만 — 정적 프리렌더 시에는 배경만 그린다
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#F5F6FA]" />}>
+      <NoticesFromQuery />
+    </Suspense>
+  );
+}
+
+function NoticesFromQuery() {
+  const source = useSearchParams().get('source');
+  // 이미 공지 화면에 있을 때 다른 소스 푸시를 눌러도 그 칩으로 다시 열리도록 key 로 새로 그린다
+  return <NoticesView key={source ?? ''} initialFilter={parseFilter(source)} />;
+}
+
+function NoticesView({ initialFilter }: { initialFilter: Filter }) {
   const router = useRouter();
   // 진입 경로로 그대로 돌아간다. 히스토리가 없을 때만 홈으로 폴백.
   const handleBack = () => {
@@ -27,7 +48,8 @@ export default function NoticesPage() {
 
   const lang = useLang();
 
-  const [filter, setFilter] = useState<Filter>('all');
+  // 기본은 유학생 관련성이 높은 국제교류처(parseFilter)
+  const [filter, setFilter] = useState<Filter>(initialFilter);
   const [notices, setNotices] = useState<NoticeRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -37,6 +59,7 @@ export default function NoticesPage() {
     let query = getSupabaseClient()
       .from('notices')
       .select(NOTICE_SELECT)
+      .or(VISIBLE_NOTICE_FILTER) // 유학생과 무관한 학사공지 숨김(lib/noticeFilters.ts)
       .order('published_at', { ascending: false })
       .order('wr_id', { ascending: false })
       .range(from, from + PAGE_SIZE - 1);
@@ -76,8 +99,8 @@ export default function NoticesPage() {
   const t = NOTICE_T[lang];
   const FILTERS: { key: Filter; label: string }[] = [
     { key: 'all',      label: t.all },
-    { key: 'academic', label: t.academic },
     { key: 'global',   label: t.global },
+    { key: 'academic', label: t.academic },
   ];
 
   return (

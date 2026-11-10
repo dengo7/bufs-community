@@ -10,12 +10,13 @@ import {
   formatNoticeDate, isNewNotice, noticeChipClass, noticeCategoryLabel, noticeTitle,
   type NoticeRow,
 } from '../lib/notices';
+import { VISIBLE_NOTICE_FILTER } from '../lib/noticeFilters';
 
 interface Props {
   lang: UILang;
 }
 
-/** 홈 — 두 소스 통합 최신 2건 미리보기. 항목을 누르면 원문을 새 탭으로, 나머지는 전체보기(/notices)로. */
+/** 홈 — 국제교류처 최신 1건 + 학사공지 최신 1건 미리보기(한쪽이 없으면 다른 쪽으로 2건 채움). 항목을 누르면 원문을 새 탭으로, 나머지는 전체보기(/notices)로. */
 export default function NoticeSection({ lang }: Props) {
   const [notices, setNotices] = useState<NoticeRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,15 +25,21 @@ export default function NoticeSection({ lang }: Props) {
     let cancelled = false;
 
     const load = async () => {
-      const { data } = await getSupabaseClient()
+      const latest = (source: 'global' | 'academic') => getSupabaseClient()
         .from('notices')
         .select(NOTICE_SELECT)
+        .eq('source', source)
+        .or(VISIBLE_NOTICE_FILTER) // 유학생과 무관한 학사공지 숨김(lib/noticeFilters.ts)
         .order('published_at', { ascending: false })
         .order('wr_id', { ascending: false })
         .limit(2);
+      const [global, academic] = await Promise.all([latest('global'), latest('academic')]);
 
       if (cancelled) return;
-      setNotices((data ?? []) as NoticeRow[]);
+      // 소스마다 최신 1건씩(국제교류처 먼저), 2건이 안 되면 남은 것으로 채운다
+      const g = (global.data ?? []) as NoticeRow[];
+      const a = (academic.data ?? []) as NoticeRow[];
+      setNotices([...g.slice(0, 1), ...a.slice(0, 1), ...g.slice(1), ...a.slice(1)].slice(0, 2));
       setLoading(false);
     };
 

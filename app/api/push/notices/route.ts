@@ -160,7 +160,7 @@ export async function POST(request: NextRequest) {
       admin,
       recipients,
       buildText(source, group),
-      { url: '/notices', source },
+      { url: `/notices?source=${source}`, source }, // 알림을 누르면 해당 소스 칩으로 열린다
       { collapseKey: `notice-${source}` }
     );
     summary[source] = { notices: group.length, recipients: recipients.length, ...result };
